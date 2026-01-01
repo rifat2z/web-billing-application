@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BONDHON PHOTOSTAT Billing Web App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h2>BONDHON PHOTOSTAT & STUDIO</h2>
+    <p>Khander, Gohail Road, Bogura - Phone: 01714-928011</p>
+  </header>
+
+  <main>
+    <section class="left">
+      <table id="billingTable">
+        <thead>
+          <tr>
+            <th>Description</th>
+            <th>Qty</th>
+            <th>Unit Price</th>
+            <th>Total</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <button onclick="addItem()">➕ Add Item</button>
+    </section>
+
+    <section class="right">
+      <label>Customer Name:</label>
+      <input type="text" id="customerName">
+
+      <label>Tax %:</label>
+      <input type="number" id="tax" value="0">
+
+      <label>Discount:</label>
+      <input type="number" id="discount" value="0">
+
+      <p id="subtotal">Subtotal: 0.00</p>
+      <p id="taxAmount">Tax: 0.00</p>
+      <p id="discountAmount">Discount: 0.00</p>
+      <p id="total"><b>Total: 0.00</b></p>
+
+      <button onclick="recalculate()">🔄 Recalculate</button>
+      <button onclick="clearAll()">🗑 Clear All</button>
+      <button onclick="printInvoice()">🖨 Print</button>
+      <button onclick="saveBill()">💾 Save Bill</button>
+      <button onclick="viewBills()">📜 Bill History</button>
+      <button onclick="viewTotalSales()">💰 Total Sales</button>
+
+      <div id="history"></div>
+      <div id="sales"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>WhatsApp: 01714-928011, E-mail: khanphotostat701@gmail.com</p>
+  </footer>
+
+  <script>
+    let tableBody = document.querySelector("#billingTable tbody");
+
+    const serviceList = [
+      "Photocopy",
+      "Photo Print",
+      "Computer Compose Typing (English)",
+      "Computer Compose Typing (Bangla)",
+      "Computer Color Print",
+      "Computer Black White Print",
+      "Laminating",
+      "Online Services",
+      "Other"
+    ];
+
+    function addItem() {
+      let row = document.createElement("tr");
+      let serviceOptions = serviceList.map(s => `<option value="${s}">${s}</option>`).join("");
+
+      row.innerHTML = `
+        <td><select>${serviceOptions}</select></td>
+        <td contenteditable="true">1</td>
+        <td contenteditable="true">0.00</td>
+        <td>0.00</td>
+        <td><button onclick="removeItem(this)"> ❌ </button></td>
+      `;
+
+      tableBody.appendChild(row);
+      recalculate();
+    }
+
+    function removeItem(btn) {
+      btn.parentElement.parentElement.remove();
+      recalculate();
+    }
+
+    function recalculate() {
+      let rows = tableBody.querySelectorAll("tr");
+      let subtotal = 0;
+
+      rows.forEach(row => {
+        let qty = parseFloat(row.cells[1].innerText) || 0;
+        let price = parseFloat(row.cells[2].innerText) || 0;
+        let total = qty * price;
+        row.cells[3].innerText = total.toFixed(2);
+        subtotal += total;
+      });
+
+      let taxPct = parseFloat(document.getElementById("tax").value) || 0;
+      let discount = parseFloat(document.getElementById("discount").value) || 0;
+
+      let taxAmount = subtotal * taxPct / 100;
+      let finalTotal = subtotal + taxAmount - discount;
+
+      document.getElementById("subtotal").innerText = "Subtotal: " + subtotal.toFixed(2);
+      document.getElementById("taxAmount").innerText = "Tax: " + taxAmount.toFixed(2);
+      document.getElementById("discountAmount").innerText = "Discount: " + discount.toFixed(2);
+      document.getElementById("total").innerHTML = "<b>Total: " + finalTotal.toFixed(2) + "</b>";
+    }
+
+    function clearAll() {
+      tableBody.innerHTML = "";
+      document.getElementById("customerName").value = "";
+      document.getElementById("tax").value = 0;
+      document.getElementById("discount").value = 0;
+      recalculate();
+    }
+
+    function printInvoice() {
+      window.print();
+    }
+
+    function saveBill() {
+      let rows = tableBody.querySelectorAll("tr");
+      let items = [];
+      rows.forEach(row => {
+        items.push({
+          description: row.cells[0].querySelector("select").value,
+          qty: row.cells[1].innerText,
+          price: row.cells[2].innerText,
+          total: row.cells[3].innerText
+        });
+      });
+
+      let totalText = document.getElementById("total").innerText;
+      let total = parseFloat(totalText.replace("Total:", "").trim());
+
+      fetch("http://localhost:3000/api/save-bill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_name: document.getElementById("customerName").value,
+          items: items,
+          total: total
+        })
+      })
+      .then(res => res.json())
+      .then(data => alert("✅ Bill Saved!"))
+      .catch(err => console.error(err));
+    }
+
+    function viewBills() {
+      fetch("http://localhost:3000/api/bills")
+        .then(res => res.json())
+        .then(data => {
+          let html = "<h3>Bill History</h3><ul>";
+          data.forEach(bill => {
+            html += `<li><b>${bill.customer_name}</b> - ${bill.total} Tk [${bill.created_at}]</li>`;
+          });
+          html += "</ul>";
+          document.getElementById("history").innerHTML = html;
+        });
+    }
+
+    function viewTotalSales() {
+      fetch("http://localhost:3000/api/total-sales")
+        .then(res => res.json())
+        .then(data => {
+          document.getElementById("sales").innerHTML =
+            "<h3>Total Sales: " + (data.total_sales || 0) + " Tk</h3>";
+        });
+    }
+  </script>
+</body>
+</html>
